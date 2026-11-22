@@ -295,8 +295,14 @@ let transition ~mac key (state, is_router) now event =
      |             | link-layer address |                   |
    *)
   | ( (Stale _ | Probe _ | Delay _ | Reachable _)
-    , `NA (_src, _dst, { NA.tlla= None; router; _ }) ) ->
-      (Some (state, router), None)
+    , `NA (_src, _dst, { NA.tlla= None; router; solicited; _ }) ) ->
+      if solicited then
+        (* According to 7.2.5, "If the advertisement's Solicited flag is set,
+           the state of the entry is set to REACHABLE". *)
+        let lladdr = Option.get (Neighbor.lladdr state) in
+        let expire_at = now + _30s in
+        (Some (Reachable { lladdr; expire_at }, router), None)
+      else (Some (state, router), None)
   (* | !INCOMPLETE | NA, Solicited=0, | - | unchanged
      |             | Override=0       |   |
    *)
