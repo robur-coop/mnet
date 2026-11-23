@@ -238,7 +238,8 @@ let transition ~mac key (state, is_router) now event =
      |            | address than cached. |   |
    *)
   | ( Reachable { lladdr; _ }
-    , `NA (_src, _dst, { NA.solicited= true; tlla= Some lladdr'; _ }) ) ->
+    , `NA (_, _, { NA.solicited= true; override= false; tlla= Some lladdr'; _ })
+    ) ->
       if Macaddr.compare lladdr lladdr' != 0 then
         (Some (Stale lladdr, is_router), None)
       else (Some (state, is_router), None)

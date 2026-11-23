@@ -131,8 +131,29 @@ let test04 =
   check (N.lladdr t router = Some router_mac);
   check (N.is_router t router = Some true)
 
+let solicited ~override ~target ~tlla =
+  let na =
+    { N.NA.router= false; solicited= true; override; target; tlla= Some tlla }
+  in
+  `NA (target, me, na)
+
+let test05 =
+  let description = {text|The Override flag on a REACHABLE entry|text} in
+  Test.test ~title:"test05" ~description @@ fun () ->
+  let t = query (N.make 16) ~now:0 host in
+  let _, t = tick t ~now:0 (na ~target:host ~tlla:host_mac) in
+  let na = solicited ~override:false ~target:host ~tlla:other_mac in
+  let _, t' = tick t ~now:s na in
+  check (N.lladdr t' host = Some host_mac);
+  let na = solicited ~override:true ~target:host ~tlla:other_mac in
+  let _, t' = tick t ~now:s na in
+  check (N.lladdr t' host = Some other_mac);
+  let t' = query t' ~now:(2 * s) host in
+  let actions, _ = tick t' ~now:(8 * s) `Tick in
+  check (packets actions = 0)
+
 let () =
-  let tests = [ test00; test01; test02; test03; test04 ] in
+  let tests = [ test00; test01; test02; test03; test04; test05 ] in
   let ({ Test.directory } as runner) =
     Test.runner (Filename.concat (Sys.getcwd ()) "_tests")
   in
