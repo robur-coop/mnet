@@ -137,6 +137,22 @@ val write_directly :
     fragmentation. Returns [`Destination_unreachable code] if an ICMPv6
     Destination Unreachable was received for [dst]. *)
 
+val forward : t -> next_hop:Ipaddr.V6.t -> len:int -> (Bstr.t -> unit) -> unit
+(** [forward ipv6 ~next_hop ~len fn] sends an already-formed IPv6 packet [fn]
+    to the neighbor [next_hop] (useful for routers).
+
+    - [next_hop] is the address of a {b direct neighbor}: no routing decision
+      is made and the destination address of the packet is not consulted.
+    - [len] is the size of the whole packet in bytes, {b including} its IPv6
+      header (unlike {!val:write_directly})
+    - [fn] writes the whole packet, IPv6 included, into the given buffer.
+
+    It's under the responsability of the caller to:
+    - decrement the hop limit (and drop the packet if it reaches zero)
+    - check that [len] does not exceed the MTU of the link. The packet is
+      never fragmented (if the packet is too big, the caller should reply with
+      an ICMPv6 Packet Too Big) *)
+
 (** {1 Receiving packets} *)
 
 val input : t -> SBstr.t Ethernet.packet -> unit

@@ -159,6 +159,13 @@ let write_directly t ?src dst ~protocol ~len user's_fn =
       t.ndpv6 <- ndpv6;
       Ok ()
 
+let forward t ~next_hop:dst ~len fn =
+  let now = now () in
+  let pkts = [ { NDPv6.Packet.len; fn } ] in
+  let ndpv6, outs = NDPv6.send t.ndpv6 ~now ~dst dst pkts in
+  t.ndpv6 <- ndpv6;
+  List.iter (write t.eth) outs
+
 let input t pkt =
   match NDPv6.decode t.ndpv6 pkt.Ethernet.payload with
   | Error (`Unknown_ICMP_packet _) -> ()
