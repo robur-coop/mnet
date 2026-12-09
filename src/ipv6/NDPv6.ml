@@ -602,12 +602,18 @@ let tick t ~now (event : event) =
             let lladdr = Ipaddr.V6.multicast_to_mac dst in
             (lladdr, dst, false)
           else
+            (* RFC 4861 7.2.4: without SLLA, the link-layer address comes from
+               our cache. *)
             match slla with
-            | None ->
-                let dst = Ipaddr.V6.link_nodes in
-                let lladdr = Ipaddr.V6.multicast_to_mac dst in
-                (lladdr, dst, false)
             | Some lladdr -> (lladdr, src, true)
+            | None ->
+                begin match Neighbors.lladdr t.neighbors src with
+                | Some lladdr -> (lladdr, src, true)
+                | None ->
+                    let dst = Ipaddr.V6.link_nodes in
+                    let lladdr = Ipaddr.V6.multicast_to_mac dst in
+                    (lladdr, dst, false)
+                end
         in
         let pkt =
           NA.encode_into ~mac:t.mac ~src:target ~dst:(lladdr, dst) ~solicited
