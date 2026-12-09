@@ -152,8 +152,22 @@ let test05 =
   let actions, _ = tick t' ~now:(8 * s) `Tick in
   check (packets actions = 0)
 
+let test06 =
+  let description = {text|A solicited NA confirms a REACHABLE entry|text} in
+  Test.test ~title:"test06" ~description @@ fun () ->
+  let t = query (N.make 16) ~now:0 host in
+  let _, t = tick t ~now:0 (na ~target:host ~tlla:host_mac) in
+  (* confirmed again at 20 s: still REACHABLE at 40 s, no probe after a packet *)
+  let na = solicited ~override:false ~target:host ~tlla:host_mac in
+  let _, t = tick t ~now:(20 * s) na in
+  let _, t = tick t ~now:(40 * s) `Tick in
+  let t = query t ~now:(40 * s) host in
+  let actions, t = tick t ~now:(45 * s) `Tick in
+  check (packets actions = 0);
+  check (N.lladdr t host = Some host_mac)
+
 let () =
-  let tests = [ test00; test01; test02; test03; test04; test05 ] in
+  let tests = [ test00; test01; test02; test03; test04; test05; test06 ] in
   let ({ Test.directory } as runner) =
     Test.runner (Filename.concat (Sys.getcwd ()) "_tests")
   in

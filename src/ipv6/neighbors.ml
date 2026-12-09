@@ -113,6 +113,10 @@ module Neighbor = struct
     | Incomplete _ -> None
 
   let weight (_t : t) = 1
+
+  let is_reachable = function
+    | Reachable _ -> true
+    | _ -> false
 end
 
 module Neighbors = Lru.F.Make (Ipaddr.V6) (Neighbor)
@@ -239,10 +243,9 @@ let transition ~mac key (state, is_router) now event =
    *)
   | ( Reachable { lladdr; _ }
     , `NA (_, _, { NA.solicited= true; override= false; tlla= Some lladdr'; _ })
-    ) ->
-      if Macaddr.compare lladdr lladdr' != 0 then
-        (Some (Stale lladdr, is_router), None)
-      else (Some (state, is_router), None)
+    )
+    when Macaddr.compare lladdr lladdr' <> 0 ->
+      (Some (Stale lladdr, is_router), None)
   (* | !INCOMPLETE  | NA, Solicited=1,     | - | REACHABLE
      |              | Override=0           |   |
      |              | Same link-layer      |   |
@@ -252,7 +255,7 @@ let transition ~mac key (state, is_router) now event =
      | Or DELAY     | Override=0           |   |
      |              | Different link-layer |   |
    *)
-  | ( (Stale _ | Probe _ | Delay _)
+  | ( (Stale _ | Probe _ | Delay _ | Reachable _)
     , `NA
         ( _src
         , _dst
@@ -262,7 +265,10 @@ let transition ~mac key (state, is_router) now event =
       if Macaddr.compare lladdr lladdr' = 0 then
         let expire_at = now + _30s in
         (Some (Reachable { lladdr; expire_at }, is_router), None)
-      else (Some (state, is_router), None)
+      else begin
+        assert (Neighbor.is_reachable state = false);
+        (Some (state, is_router), None)
+      end
   (* | !INCOMPLETE | NA, Solicited=0,     | -                 | unchanged
      |             | Override=1           |                   |
      |             | Same link-layer      |                   |
