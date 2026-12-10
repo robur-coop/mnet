@@ -245,13 +245,11 @@ let shutdown flow mode =
   | `Closed, _ -> ()
 
 let client_of_fd conf ?host ?ip fd =
-  let conf' =
+  let conf =
     Option.value ~default:conf (Option.map (Tls.Config.peer conf) host)
   in
-  let conf' =
-    Option.value ~default:conf (Option.map (Tls.Config.ip conf') ip)
-  in
-  let tls, init = Tls.Engine.client conf' in
+  let conf = Option.value ~default:conf (Option.map (Tls.Config.ip conf) ip) in
+  let tls, init = Tls.Engine.client conf in
   let tls_flow =
     { role= `Client; fd; state= `Active tls; linger= None; rd_closed= false }
   in
