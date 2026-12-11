@@ -43,3 +43,8 @@
  (name destinations)
  (modules destinations)
  (libraries test mnet.ipv6 ipaddr macaddr))
+
+(test
+ (name ipv4)
+ (modules ipv4)
+ (libraries test mnet.ipv4 slice.bstr utcp))

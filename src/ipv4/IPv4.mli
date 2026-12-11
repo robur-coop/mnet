@@ -73,6 +73,10 @@ module Packet : sig
     Slice_bstr.t -> (complete packet * Slice_bstr.t, [> error ]) result
   (** [decode slice] decodes an IPv4 packet header from [slice] and returns the
       header along with a sub-slice pointing to the payload. *)
+
+  val payload_length : complete packet -> int
+  (** [payload_length pkt] is the length of the payload of [pkt]: its total
+      length without its header (20 bytes and its options). *)
 end
 
 type t

@@ -100,6 +100,8 @@ module Packet = struct
     let payload = SBstr.shift slice (20 + SBstr.length opt) in
     Ok (pkt, payload)
 
+  let payload_length t = t.checksum_and_length.length - (20 + SBstr.length t.opt)
+
   let flags_and_off_to_int t =
     let flags = Flag.to_int t.flags in
     (flags lsl 13) lor t.off
@@ -420,7 +422,7 @@ let input t pkt =
           and tos = ipv4.Packet.tos in
           { Key.src; dst; protocol; uid; tos }
         and off = ipv4.Packet.off * 8
-        and len = ipv4.Packet.checksum_and_length.length - 20
+        and len = Packet.payload_length ipv4
         and last = not (List.exists (( = ) Flag.MF) ipv4.Packet.flags) in
         Log.debug (fun m ->
             let tags = tags t Logs.Tag.empty in
