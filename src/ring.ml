@@ -21,7 +21,7 @@ let create ?(limit = Some 0x2000) ln =
     if (not (is_power_of_two limit)) || limit <= ln then
       invalid_argf
         "Ring.create: invalid limit (it must be a power of two and greater \
-         than the initial size"
+         than the initial size)"
   in
   Option.iter fn limit; unsafe_create ~limit ln
 
@@ -31,7 +31,7 @@ let available t = t.ln - (t.wr - t.rd)
 let length t = t.wr - t.rd
 
 let shift t len =
-  if t.rd + len > t.wr then invalid_argf "Ring.shift: you are going to far";
+  if t.rd + len > t.wr then invalid_argf "Ring.shift: you are going too far";
   unsafe_shift t len
 
 let compress t =

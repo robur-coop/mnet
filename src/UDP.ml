@@ -107,7 +107,7 @@ module Pending = struct
         let ipaddr, src_port, str = Queue.pop t.queue in
         t.weight <- t.weight - String.length str;
         Log.warn (fun m ->
-            m "Too may pending datagrams on port %d, drop one from %a:%d"
+            m "Too many pending datagrams on port %d, drop one from %a:%d"
               dst_port Ipaddr.pp ipaddr src_port)
       done;
       Queue.push packet t.queue;

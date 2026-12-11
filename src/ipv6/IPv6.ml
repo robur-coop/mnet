@@ -12,9 +12,9 @@ module Packet = struct
     Bstr.set_uint16_be bstr (off + 4) 0;
     Bstr.set_uint8 bstr (off + 6) protocol;
     Bstr.set_uint8 bstr (off + 7) hop_limit;
-    let src = Ipaddr.V6.to_string src in
+    let src = Ipaddr.V6.to_octets src in
     Bstr.blit_from_string src ~src_off:0 bstr ~dst_off:(off + 8) ~len:16;
-    let dst = Ipaddr.V6.to_string dst in
+    let dst = Ipaddr.V6.to_octets dst in
     Bstr.blit_from_string dst ~src_off:0 bstr ~dst_off:(off + 24) ~len:16
 end
 
