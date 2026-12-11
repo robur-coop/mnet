@@ -18,6 +18,7 @@ type flow = {
   ; mutable closed: bool
   ; mutable exit_status: int option
   ; pendings: string Queue.t
+  ; mutable pos: int (* what is already read of the first of [pendings] *)
 }
 
 let now () = Mtime.of_uint64_ns (Int64.of_int (Mkernel.clock_monotonic ()))
@@ -83,6 +84,7 @@ let client authenticator ~user auth cmd flow =
     ; closed= false
     ; exit_status= None
     ; pendings= Queue.create ()
+    ; pos= 0
     }
   in
   writev t outs;
@@ -100,14 +102,15 @@ let client authenticator ~user auth cmd flow =
 let exit_status { exit_status; _ } = exit_status
 
 let rec read t buf ~off ~len =
-  match Queue.pop t.pendings with
+  match Queue.peek t.pendings with
   | str ->
-      let str_len = String.length str in
-      let len = Int.min len str_len in
-      Bytes.blit_string str 0 buf off len;
-      if len < str_len then begin
-        let rem = String.sub str len (str_len - len) in
-        Queue.push rem t.pendings
+      let rem = String.length str - t.pos in
+      let len = Int.min len rem in
+      Bytes.blit_string str t.pos buf off len;
+      if len < rem then t.pos <- t.pos + len
+      else begin
+        ignore (Queue.pop t.pendings);
+        t.pos <- 0
       end;
       len
   | exception Queue.Empty ->
