@@ -65,7 +65,7 @@ let expire_routers ~now t =
   let fn addr ({ Router.expire_at; _ } as elt) (expired, t') =
     match expire_at with
     | Some expire_at when expire_at <= now -> (addr :: expired, t')
-    | _ -> (expired, Routers.add addr elt t)
+    | _ -> (expired, Routers.add addr elt t')
   in
   Routers.fold_k fn ([], Routers.empty capacity) t
 

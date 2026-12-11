@@ -245,7 +245,7 @@ let rec really_input (t : buffer flow) off len buf =
 let really_input (t : buffer flow) ?(off = 0) ?len buf =
   let len = match len with None -> Bytes.length buf - off | Some len -> len in
   if off < 0 || len < 0 || off > Bytes.length buf - len then
-    invalid_arg "TCP.really_read";
+    invalid_arg "TCP.really_input";
   if len > 0 then really_input t off len buf
 
 let rec write t str off len =
@@ -347,9 +347,7 @@ let admit state ~src cs =
         else if Utcp.num_connections state.tcp >= max then begin
           let remote_port = Cstruct.BE.get_uint16 cs 0 in
           Log.warn (fun m ->
-              m
-                "SYN from %a:%dd to *:%d silently ignored (max flows %d \
-                 reached)"
+              m "SYN from %a:%d to *:%d silently ignored (max flows %d reached)"
                 Ipaddr.pp src remote_port local_port max);
           false
         end
