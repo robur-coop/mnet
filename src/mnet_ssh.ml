@@ -17,7 +17,7 @@ type flow = {
   ; mutable id: int option
   ; mutable closed: bool
   ; mutable exit_status: int option
-  ; pendings: string Queue.t
+  ; pendings: Ring.t
 }
 
 let now () = Mtime.of_uint64_ns (Int64.of_int (Mkernel.clock_monotonic ()))
@@ -38,7 +38,8 @@ let process t =
             Log.debug (fun m -> m "channel %04x established" id);
             t.id <- Some id;
             client
-        | `Channel_data (_id, str) -> Queue.push str t.pendings; client
+        | `Channel_data (_id, str) ->
+            Ring.push t.pendings str; client
         | `Channel_stderr (_id, str) ->
             Log.warn (fun m -> m "stderr: %S" str);
             client
@@ -82,7 +83,7 @@ let client authenticator ~user auth cmd flow =
     ; id= None
     ; closed= false
     ; exit_status= None
-    ; pendings= Queue.create ()
+    ; pendings= Ring.create ~limit:None 0x100
     }
   in
   writev t outs;
@@ -100,18 +101,12 @@ let client authenticator ~user auth cmd flow =
 let exit_status { exit_status; _ } = exit_status
 
 let rec read t buf ~off ~len =
-  match Queue.pop t.pendings with
-  | str ->
-      let str_len = String.length str in
-      let len = Int.min len str_len in
-      Bytes.blit_string str 0 buf off len;
-      if len < str_len then begin
-        let rem = String.sub str len (str_len - len) in
-        Queue.push rem t.pendings
-      end;
-      len
-  | exception Queue.Empty ->
+  match Ring.length t.pendings with
+  | 0 ->
       if t.closed then 0 else if process t then read t buf ~off ~len else 0
+  | max ->
+      let len = Int.min len max in
+      Ring.peek_into_bytes t.pendings ~off ~len buf
 
 let write t str ~off ~len =
   if t.closed then Fmt.failwith "SSH connection closed";
