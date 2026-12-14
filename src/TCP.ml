@@ -366,12 +366,15 @@ let admit state ~src cs =
         else true
       end
 
-let handler state ~eligible src dst payload =
+let handler state ~reassembled src dst payload =
   Log.debug (fun m -> m "New TCP packet (%a -> %a)" Ipaddr.pp src Ipaddr.pp dst);
   let cs = Cstruct.of_bigarray payload in
   let offloads = Ethernet.offloads state.eth in
   let validate_checksum =
-    not (eligible && Mkernel.Net.Offload.(mem rx_csum offloads))
+    (* NOTE(dinosaure): we must verify the checksum if we have a reassembled
+       packet or if [rx_csum] is not set for the given net device. *)
+    reassembled = true
+    || Mkernel.Net.Offload.(mem rx_csum offloads) = false
   in
   Log.debug (fun m ->
       m "@[<hov>%a@]" (Hxd_string.pp Hxd.default) (Cstruct.to_string cs));

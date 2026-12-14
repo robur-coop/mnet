@@ -70,15 +70,15 @@ let ipv4_handler icmpv4 udp tcp =
 
            The use of [Cstruct.t]/[Slice.t]/[Bigarray.Array1.t] is opportunistic
            and it permits to perform "fast" checksum validation. *)
-        let payload, eligible =
+        let payload, reassembled =
           match payload with
           | IPv4.Slice slice ->
               let { Slice.buf; off; len } = slice in
-              (Bstr.sub ~off ~len buf, true)
-          | IPv4.String str -> (Bstr.of_string str, false)
+              (Bstr.sub ~off ~len buf, false)
+          | IPv4.String str -> (Bstr.of_string str, true)
         in
         let src = Ipaddr.V4 hdr.IPv4.src and dst = Ipaddr.V4 hdr.IPv4.dst in
-        TCP.handler tcp ~eligible src dst payload
+        TCP.handler tcp ~reassembled src dst payload
     | 17 -> UDP.handler_ipv4 udp pkt
     | _ -> ()
 
@@ -88,17 +88,17 @@ let ipv6_handler ipv6 udp tcp =
     Log.debug (fun m ->
         m "receive IPv6 packet %a -> %a (protocol: %d)" Ipaddr.V6.pp src
           Ipaddr.V6.pp dst protocol);
-    let payload =
+    let payload, reassembled =
       match payload with
       | IPv6.Slice slice ->
           let { Slice.buf; off; len } = slice in
-          Bstr.sub ~off ~len buf
-      | IPv6.String str -> Bstr.of_string str
+          (Bstr.sub ~off ~len buf, false)
+      | IPv6.String str -> (Bstr.of_string str, true)
     in
     match protocol with
     | 6 ->
         let src = Ipaddr.V6 src and dst = Ipaddr.V6 dst in
-        TCP.handler tcp ~eligible:false src dst payload
+        TCP.handler tcp ~reassembled src dst payload
     | 17 -> UDP.handler_ipv6 udp src dst payload
     | 58 ->
         let len = Bstr.length payload in
