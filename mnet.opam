@@ -29,3 +29,4 @@ build: [
 ]
 
 synopsis: "An implementation of TCP (Transmission Control Protocol) in OCaml for Miou & Solo5"
+x-maintenance-intent: [ "(latest)" ]

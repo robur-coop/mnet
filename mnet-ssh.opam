@@ -21,3 +21,4 @@ build: [
 ]
 
 synopsis: "An implementation of SSH in OCaml for Miou & Solo5"
+x-maintenance-intent: [ "(latest)" ]
