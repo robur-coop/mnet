@@ -71,7 +71,7 @@
  (name mnet_ssh)
  (modules mnet_ssh)
  (public_name mnet-ssh)
- (libraries mnet awa flux))
+ (libraries mnet mnet.ring awa flux))
 
 (library
  (name mnet_happy_eyeballs)
