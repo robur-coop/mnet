@@ -65,8 +65,41 @@ let test01 =
   let _, n = ticks t ~from:7 ~until:60 in
   check (n = 0)
 
+module Routers = IPv6.Routers
+
+let _1s = 1_000_000_000
+let gateway = Ipaddr.V6.of_string_exn "fe80::1"
+let router = Ipaddr.V6.of_string_exn "fe80::2"
+let all_nodes = Ipaddr.V6.link_nodes
+
+let ra ~lifetime =
+  {
+    Routers.RA.current_hop_limit= 64
+  ; preference= 0
+  ; router_lifetime= lifetime
+  ; reachable_time= None
+  ; retrans_timer= None
+  ; slla= None
+  ; lmtu= None
+  ; prefix= []
+  }
+
+let test02 =
+  let description = {text|An expired router is removed, others are kept|text} in
+  Test.test ~title:"test02" ~description @@ fun () ->
+  let t = Routers.make ~gateway 16 in
+  let _, t = Routers.tick t ~now:0 (`RA (router, all_nodes, ra ~lifetime:10)) in
+  let deleted, t = Routers.tick t ~now:(5 * _1s) `Tick in
+  check (deleted = []);
+  check (Routers.mem t router && Routers.mem t gateway);
+  let deleted, t = Routers.tick t ~now:(20 * _1s) `Tick in
+  check (deleted = [ router ]);
+  check ((not (Routers.mem t router)) && Routers.mem t gateway);
+  let deleted, _ = Routers.tick t ~now:(21 * _1s) `Tick in
+  check (deleted = [])
+
 let () =
-  let tests = [ test00; test01 ] in
+  let tests = [ test00; test01; test02 ] in
   let ({ Test.directory } as runner) =
     Test.runner (Filename.concat (Sys.getcwd ()) "_tests")
   in
