@@ -2,7 +2,7 @@
 
 - Switch to AGPL (@hannesm, @dinosaure, @reynir, [!93][93])
 - Pass the name of the unikernel to our stack (@hannesm, [!94][94])
-- Fix how we pick a random por for DNS (@hannesm, [!95][95])
+- Fix how we pick a random port for DNS (@hannesm, [!95][95])
 - Send exactly what the user specified (with `off` and `len`) when we use
   `UDP.sendto` (only IPv4) (@hannesm, [!97][97])
 - Upgrade our tests and our unikernels (@dinosaure, [!99][99]
