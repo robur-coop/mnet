@@ -22,6 +22,11 @@
  (libraries test mnet.ipv6 ipaddr macaddr))
 
 (test
+ (name ipv4)
+ (modules ipv4)
+ (libraries test mnet.ipv4 ipaddr macaddr))
+
+(test
  (name ndp)
  (modules ndp)
  (libraries test mnet.ipv6 bstr ipaddr macaddr))

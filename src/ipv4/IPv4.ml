@@ -1,6 +1,7 @@
 let src = Logs.Src.create "mnet.ipv4"
 let guard err fn = if fn () then Ok () else Error err
 let[@inline always] now () = Mkernel.clock_monotonic ()
+let ip4_hlen = 20 (* IPv4 header length *)
 
 module Log = (val Logs.src_log src : Logs.LOG)
 module SBstr = Slice_bstr
@@ -55,7 +56,7 @@ module Packet = struct
   let decode slice =
     let ( let* ) = Result.bind in
     let* () =
-      guard `Invalid_IPv4_packet @@ fun () -> SBstr.length slice >= 20
+      guard `Invalid_IPv4_packet @@ fun () -> SBstr.length slice >= ip4_hlen
     in
     let version_and_ihl = SBstr.get_uint8 slice 0 in
     let ihl = version_and_ihl land 0b1111 in
@@ -80,7 +81,7 @@ module Packet = struct
     let dst = Ipaddr.V4.of_int32 (SBstr.get_int32_be slice 16) in
     let opt =
       if ihl == 5 then SBstr.empty
-      else SBstr.sub slice ~off:20 ~len:((ihl * 4) - 20)
+      else SBstr.sub slice ~off:20 ~len:((ihl * 4) - ip4_hlen)
     in
     let checksum_and_length = { checksum; length } in
     let pkt =
@@ -97,7 +98,7 @@ module Packet = struct
       ; opt
       }
     in
-    let payload = SBstr.shift slice (20 + SBstr.length opt) in
+    let payload = SBstr.shift slice (ip4_hlen + SBstr.length opt) in
     Ok (pkt, payload)
 
   let flags_and_off_to_int t =
@@ -173,23 +174,23 @@ module Writer = struct
 
   type t =
     | Fixed of { total_length: int; fn: Bstr.t -> unit }
-      (* invariant: [total_length <= mtu - 20] *)
+      (* invariant: [total_length <= mtu - ip4_hlen] *)
     | Fragmented of { total_length: int; fn: (Bstr.t -> unit) Seq.t }
-      (* invariant: [bstr] is filled to [(mtu - 20) land (lnot 0b111)]
+      (* invariant: [bstr] is filled to [(mtu - ip4_hlen) land (lnot 0b111)]
          until the last element (which contains remaining unaligned bytes. *)
     | Large of { total_length: int; fn: Bstr.t -> unit }
   (* a TCP super-segment, cut by the host.
-     invariant: [20 + total_length <= min 65535 (max_frame - 14)] *)
+     invariant: [ip4_hlen + total_length <= min 65535 (max_frame - 14)] *)
 
   let of_string t str =
     let mtu = Ethernet.mtu t.eth in
     let total_length = String.length str in
-    if 20 + total_length <= mtu then
+    if ip4_hlen + total_length <= mtu then
       let len = total_length in
       let fn = Bstr.blit_from_string str ~src_off:0 ~dst_off:0 ~len in
       Fixed { total_length; fn }
     else
-      let fragment = (mtu - 20) land lnot 0b111 in
+      let fragment = (mtu - ip4_hlen) land lnot 0b111 in
       let rec go src_off () =
         if src_off == total_length then Seq.Nil
         else
@@ -222,7 +223,7 @@ module Writer = struct
       let fn acc str = acc + String.length str in
       List.fold_left fn 0 sstr
     in
-    if 20 + total_length <= mtu then
+    if ip4_hlen + total_length <= mtu then
       let bufs = Array.of_list sstr in
       let fn bstr =
         let dst_off = ref 0 in
@@ -235,7 +236,7 @@ module Writer = struct
       in
       Fixed { total_length; fn }
     else
-      let fragment = (mtu - 20) land lnot 0b111 in
+      let fragment = (mtu - ip4_hlen) land lnot 0b111 in
       let rec go (str_off, sstr) () =
         match sstr with
         | [] -> Seq.Nil
@@ -256,7 +257,7 @@ module Writer = struct
       Fragmented { total_length; fn }
 
   let into t ~len:total_length fn =
-    if 20 + total_length > Ethernet.mtu t.eth then
+    if ip4_hlen + total_length > Ethernet.mtu t.eth then
       invalid_arg "IPv4.Writer.into: too huge IPv4 packet";
     Fixed { total_length; fn }
 
@@ -265,8 +266,8 @@ module Writer = struct
     let offloads = Ethernet.offloads t.eth in
     let max_frame = Ethernet.max_frame t.eth in
     let tso4 = Mkernel.Net.Offload.(mem tx_tso4 offloads) in
-    if 20 + total_length <= mtu then Fixed { total_length; fn }
-    else if tso4 && 20 + total_length <= Int.min 65535 (max_frame - 14) then
+    if ip4_hlen + total_length <= mtu then Fixed { total_length; fn }
+    else if tso4 && ip4_hlen + total_length <= Int.min 65535 (max_frame - 14) then
       Large { total_length; fn }
     else invalid_arg "IPv4.Writer.tcp: too huge IPv4 packet"
 end
@@ -276,7 +277,7 @@ let create ?to_expire eth arp ?gateway ?(handler = ignore) ?cidr () =
   let cnt = Atomic.make 0 in
   let t = { eth; arp; cidr; gateway; cache; handler; cnt } in
   let ( let* ) = Result.bind in
-  let* () = guard `MTU_too_small @@ fun () -> Ethernet.mtu eth >= 20 + 1 in
+  let* () = guard `MTU_too_small @@ fun () -> Ethernet.mtu eth > ip4_hlen in
   Ok t
 
 let reconfigure t ?gateway cidr =
@@ -294,8 +295,8 @@ let src t ~dst:_ =
 
 let fixed ?(partial = false) pkt user's_fn len bstr =
   Packet.unsafe_encode_into pkt bstr;
-  Bstr.set_uint16_be bstr 2 (20 + len);
-  let rest = Bstr.sub bstr ~off:20 ~len in
+  Bstr.set_uint16_be bstr 2 (ip4_hlen + len);
+  let rest = Bstr.sub bstr ~off:ip4_hlen ~len in
   user's_fn rest;
   if partial then begin
     let protocol = pkt.Packet.protocol in
@@ -304,9 +305,9 @@ let fixed ?(partial = false) pkt user's_fn len bstr =
     let sum = L4csum.pseudo_v4 ~src ~dst ~protocol len in
     L4csum.set_partial ~protocol ~sum rest
   end;
-  let chk = Utcp.Checksum.digest ~off:0 ~len:20 bstr in
+  let chk = Utcp.Checksum.digest ~off:0 ~len:ip4_hlen bstr in
   Bstr.set_uint16_be bstr 10 chk;
-  20 + len
+  ip4_hlen + len
 
 let write_directly t ?(ttl = 38) ?(tos = 0) src (dst, macaddr) ~protocol p =
   Log.debug (fun m ->
@@ -333,7 +334,7 @@ let write_directly t ?(ttl = 38) ?(tos = 0) src (dst, macaddr) ~protocol p =
       let offloads = Ethernet.offloads t.eth in
       let partial = Mkernel.Net.Offload.(mem tx_csum offloads) in
       let fn = fixed ~partial pkt user's_fn total_length in
-      Ethernet.write_directly_into t.eth ~len:(20 + total_length) ~dst:macaddr
+      Ethernet.write_directly_into t.eth ~len:(ip4_hlen + total_length) ~dst:macaddr
         ~protocol fn
   | Writer.Large { total_length; fn= user's_fn } ->
       let pkt =
@@ -352,7 +353,7 @@ let write_directly t ?(ttl = 38) ?(tos = 0) src (dst, macaddr) ~protocol p =
       in
       let protocol = Ethernet.IPv4 in
       let fn = fixed ~partial:true pkt user's_fn total_length in
-      Ethernet.write_directly_into t.eth ~len:(20 + total_length) ~dst:macaddr
+      Ethernet.write_directly_into t.eth ~len:(ip4_hlen + total_length) ~dst:macaddr
         ~protocol fn
   | Writer.Fragmented { total_length; fn } ->
       let uid = Mirage_crypto_rng.generate 2 in
@@ -361,7 +362,7 @@ let write_directly t ?(ttl = 38) ?(tos = 0) src (dst, macaddr) ~protocol p =
         | Seq.Nil -> ()
         | Seq.Cons (user's_fn, next) ->
             let next = next () in
-            let size = Int.min total_length ((mtu - 20) land lnot 0b111) in
+            let size = Int.min total_length ((mtu - ip4_hlen) land lnot 0b111) in
             let flags = if next != Seq.Nil then Flag._mf else Flag._none in
             let pkt =
               {
@@ -379,7 +380,7 @@ let write_directly t ?(ttl = 38) ?(tos = 0) src (dst, macaddr) ~protocol p =
             in
             let protocol = Ethernet.IPv4 in
             let fn = fixed pkt user's_fn size in
-            Ethernet.write_directly_into t.eth ~len:(20 + size) ~dst:macaddr
+            Ethernet.write_directly_into t.eth ~len:(ip4_hlen + size) ~dst:macaddr
               ~protocol fn;
             if next != Seq.Nil && total_length - size > 0 then
               go (off + size) (total_length - size) next
@@ -461,7 +462,7 @@ let input t pkt =
           and tos = ipv4.Packet.tos in
           { Key.src; dst; protocol; uid; tos }
         and off = ipv4.Packet.off * 8
-        and len = ipv4.Packet.checksum_and_length.length - 20
+        and len = ipv4.Packet.checksum_and_length.length - (ip4_hlen + SBstr.length ipv4.Packet.opt)
         and last = not (List.exists (( = ) Flag.MF) ipv4.Packet.flags) in
         Log.debug (fun m ->
             let tags = tags t Logs.Tag.empty in
