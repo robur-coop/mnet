@@ -1,24 +1,11 @@
 let src = Logs.Src.create "mnet.ipv6"
 let[@inline always] now () = Mkernel.clock_monotonic ()
+let ( let* ) = Result.bind
 
 module Neighbors = Neighbors
 module NDPv6 = NDPv6
 module SBstr = Slice_bstr
 module Log = (val Logs.src_log src : Logs.LOG)
-
-module Packet = struct
-  let _unsafe_hdr_into ?(hop_limit = 64) src dst ~protocol ?(off = 0) bstr =
-    Bstr.set_int32_be bstr (off + 0) 0x60000000l;
-    Bstr.set_uint16_be bstr (off + 4) 0;
-    Bstr.set_uint8 bstr (off + 6) protocol;
-    Bstr.set_uint8 bstr (off + 7) hop_limit;
-    let src = Ipaddr.V6.to_string src in
-    Bstr.blit_from_string src ~src_off:0 bstr ~dst_off:(off + 8) ~len:16;
-    let dst = Ipaddr.V6.to_string dst in
-    Bstr.blit_from_string dst ~src_off:0 bstr ~dst_off:(off + 24) ~len:16
-end
-
-let ( let* ) = Result.bind
 
 module Key = struct
   type t = { src: Ipaddr.V6.t; dst: Ipaddr.V6.t; uid: int; protocol: int }
