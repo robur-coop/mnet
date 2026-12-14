@@ -27,10 +27,11 @@ module Make (Key : Hashtbl.HashedType) = struct
 
   let insert ~now t key ?(last = false) ~off ~len slice =
     match (off, last, Cache.find key t.cache) with
-    | 0, true, None ->
+    | 0, true, _ ->
         Log.debug (fun m -> m "receive unfragmented packet");
+        (* NOTE: an unfragmented packet is complete by itself, whatever our
+           cache has for its key: it is not a fragment of that entry. *)
         Some (key, Slice (SBstr.sub slice ~off:0 ~len))
-        (* unfragmented packet *)
     | _, _, None ->
         Log.debug (fun m -> m "receive new fragment");
         (* NOTE(dinosaure): we have an new fragment which is not recorded
