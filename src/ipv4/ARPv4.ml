@@ -345,7 +345,7 @@ let create ?(delay = 1_500_000_000) ?(timeout = 800) ?(retries = 5) ?ipaddr eth
   (* enough for ARP packets *)
   let* () = guard `MTU_too_small @@ fun () -> Ethernet.mtu eth >= 28 in
   if timeout <= 0 then Fmt.invalid_arg "Arp.create: null or negative timeout";
-  if retries < 0 then Fmt.invalid_arg "Arg.create: negative retries value";
+  if retries < 0 then Fmt.invalid_arg "Arp.create: negative retries value";
   let unknown = Option.is_none ipaddr in
   let ipaddr = Option.value ~default:Ipaddr.V4.any ipaddr in
   let t =
