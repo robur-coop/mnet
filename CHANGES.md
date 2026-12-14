@@ -1,3 +1,76 @@
+### v0.0.10 (2026-12-14)
+
+- Switch to AGPL (@hannesm, @dinosaure, @reynir, [!93][93])
+- Pass the name of the unikernel to our stack (@hannesm, [!94][94])
+- Fix how we pick a random por for DNS (@hannesm, [!95][95])
+- Send exactly what the user specified (with `off` and `len`) when we use
+  `UDP.sendto` (only IPv4) (@hannesm, [!97][97])
+- Upgrade our tests and our unikernels (@dinosaure, [!99][99]
+- Upgrade our CI (@dinosaure, [!100][100])
+- Fix our NDPv6 algorithm according the RFC (@hhugo, @dinosaure, [#5][gh5])
+- Use a _direct_ TCP connection for our echo example (@martijnhoekstra,
+  [#6][gh6], [#8][gh8])
+- Fix how we blit fragmented IPv4 packets (@dinosaure, @martijnhoekstra,
+  [!101][101] and [#7][gh7])
+- Add `IPv6.forward` (@dinosaure, [!102][102])
+- Retransmit a IPv6/RS when we don't have any response (@hhugo, @dinosaure,
+  [#9][gh9])
+- Add an expiration on errored IPv6 path (@hhugo, @dinosaure, [#11][gh11])
+- Fix again our NDPv6 algorithm and confirm a route from a solicited NA (@hhugo,
+  @dinosaure, [#12][gh12])
+- Fix again our NDPv6 algorithm and fill pending packets for a `next_hop` and
+  not the real destination (@hhugo, @dinosaure, [#13][gh13])
+- Respond to a IPv6/NS with a correct NA and our cache (@hhugo, @dinosaure,
+  [#14][gh14])
+- Fix again our NDPv6 algorithm when we received a NA/override:false packet
+  (@hhugo, @dinosaure, [#16][gh16]
+- Fix again our NDPv6 algorithm: a solicited NA should confirm our entry
+  (@hhugo, @dinosaure, [#17][gh17])
+- Handle `?src` argument for `UDP.recvfrom` (@hannesm, @dinosaure, [!98][98])
+- Support for GRO/GSO/TSO (@dinosaure, [!91][91])
+- Delete useless functions (spotted by @hhugo, @hannesm, @dinosaure,
+  [!104][104], see also [#20][gh20])
+- Fix some typos (spotted by @hhugo, @hannesm, @dinosaure, [!105][105], see also
+  [#20][gh20])
+- Take into account IPv4 options (spotted by @hhugo, @hannesm, @dinosaure,
+  [!106][106], [#21][gh21])
+- Fix how we merge `?host` and `?ip` into our TLS configuration (spotted by
+  @hhugo, @hannesm, @dinosaure, [#18][gh18])
+- Fix our transitive Routers state on our `tick` loop (spotted by @hhugo,
+  @dinosaure, [!107][107], [#20][gh20])
+- Fix how we store our internal decrypted strings of our SSH flow (spotted by
+  @hhugo, @hannesm, @dinosaure, [!108][108], [#22][gh22])
+
+[gh5]: https://github.com/robur-coop/mnet/pull/5
+[gh6]: https://github.com/robur-coop/mnet/pull/6
+[gh7]: https://github.com/robur-coop/mnet/pull/7
+[gh8]: https://github.com/robur-coop/mnet/pull/8
+[gh9]: https://github.com/robur-coop/mnet/pull/9
+[gh11]: https://github.com/robur-coop/mnet/pull/11
+[gh12]: https://github.com/robur-coop/mnet/pull/12
+[gh13]: https://github.com/robur-coop/mnet/pull/13
+[gh14]: https://github.com/robur-coop/mnet/pull/14
+[gh16]: https://github.com/robur-coop/mnet/pull/16
+[gh17]: https://github.com/robur-coop/mnet/pull/17
+[gh18]: https://github.com/robur-coop/mnet/pull/18
+[gh20]: https://github.com/robur-coop/mnet/pull/20
+[gh21]: https://github.com/robur-coop/mnet/pull/21
+[gh22]: https://github.com/robur-coop/mnet/pull/22
+[91]: https://git.robur.coop/robur/mnet/pulls/91
+[93]: https://git.robur.coop/robur/mnet/pulls/93
+[94]: https://git.robur.coop/robur/mnet/pulls/94
+[95]: https://git.robur.coop/robur/mnet/pulls/95
+[97]: https://git.robur.coop/robur/mnet/pulls/97
+[98]: https://git.robur.coop/robur/mnet/pulls/98
+[99]: https://git.robur.coop/robur/mnet/pulls/99
+[100]: https://git.robur.coop/robur/mnet/pulls/100
+[101]: https://git.robur.coop/robur/mnet/pulls/101
+[102]: https://git.robur.coop/robur/mnet/pulls/102
+[105]: https://git.robur.coop/robur/mnet/pulls/105
+[106]: https://git.robur.coop/robur/mnet/pulls/106
+[107]: https://git.robur.coop/robur/mnet/pulls/107
+[108]: https://git.robur.coop/robur/mnet/pulls/108
+
 ### v0.0.9 (2026-10-14)
 
 - Drop invalid DNS packets when its len is less than 2 (@dinosaure, [!88][88])
