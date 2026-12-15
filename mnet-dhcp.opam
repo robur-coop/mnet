@@ -13,8 +13,8 @@ depends: [
   "mkernel"
   "miou"
   "utcp"
-  "charrua" {>= "3.2.0"}
-  "charrua-client" {>= "3.2.0"}
+  "charrua" {>= "3.3.0"}
+  "charrua-client" {>= "3.3.0"}
   "cstruct" {>= "6.0.0"}
   "mirage-crypto-rng"
   "slice"
