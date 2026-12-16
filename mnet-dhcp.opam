@@ -37,3 +37,4 @@ DHCP implementation. The core mnet library stays free of any DHCP dependency:
 the stack can be configured (and reconfigured) at runtime from DHCP leases, and
 the user is notified of and may confirm or reject configuration changes.
 """
+x-maintenance-intent: [ "(latest)" ]

@@ -19,3 +19,4 @@ build: [
 ]
 
 synopsis: "An implementation of TLS in OCaml for Miou & Solo5"
+x-maintenance-intent: [ "(latest)" ]

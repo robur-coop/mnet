@@ -26,3 +26,4 @@ build: [
 ]
 
 synopsis: "An implementation of DNS in OCaml for Miou & Solo5"
+x-maintenance-intent: [ "(latest)" ]

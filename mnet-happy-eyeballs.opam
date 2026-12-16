@@ -21,3 +21,4 @@ build: [
 ]
 
 synopsis: "Connecting to a remote host via IP version 4 or 6 using mnet"
+x-maintenance-intent: [ "(latest)" ]

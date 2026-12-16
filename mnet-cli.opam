@@ -22,3 +22,4 @@ build: [
 ]
 
 synopsis: "A library for defining the options required by a unikernel to configure its TCP/IP stack"
+x-maintenance-intent: [ "(latest)" ]
