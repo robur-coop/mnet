@@ -74,7 +74,7 @@ let pp_phase ppf = function
   | Backoff until -> Fmt.pf ppf "backoff (until %d)" until
 
 type input =
-  | Frame of Cstruct.t
+  | Frame of string
   | Conflict of Ipaddr.V4.t * Macaddr.t
   | Timeout
 
@@ -114,7 +114,7 @@ let random_xid () =
   let str = Mirage_crypto_rng.generate 4 in
   String.get_int32_be str 0
 
-let frame_of_pkt pkt = Cstruct.to_string (Dhcp_wire.buf_of_pkt pkt)
+let frame_of_pkt pkt = Dhcp_wire.buf_of_pkt pkt
 
 let renewal_delay l =
   let secs =
@@ -262,7 +262,7 @@ let handle_timeout ~mac config dhcp =
       discover ~requests:config.requests ~options:config.options mac
 
 let transition ~now ~mac config dhcp = function
-  | Frame cs -> handle_frame ~now ~mac config dhcp cs
+  | Frame str -> handle_frame ~now ~mac config dhcp str
   | Conflict (ip, mac') -> handle_conflict ~now ~mac dhcp ip mac'
   | Timeout -> handle_timeout ~mac config dhcp
 
@@ -356,7 +356,7 @@ let on_packet t (pkt : Slice_bstr.t Ethernet.packet) =
          [charrua], copying out of the shared receive buffer. *)
       let frame = Bstr.sub_string buf ~off:0 ~len:(off + len) in
       Miou.Mutex.protect t.mutex @@ fun () ->
-      Queue.push (Frame (Cstruct.of_string frame)) t.queue;
+      Queue.push (Frame frame) t.queue;
       Miou.Condition.signal t.condition
   | _ -> Ethernet.uninteresting_packet ()
 
