@@ -124,8 +124,8 @@ val handler : state -> reassembled:bool -> Ipaddr.t -> Ipaddr.t -> Bstr.t -> uni
 
 val create :
      name:string
-  -> ?max:int option
   -> Ethernet.t
+  -> ?max:int option
   -> IPv4.t
   -> IPv6.t
   -> daemon * state

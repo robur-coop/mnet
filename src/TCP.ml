@@ -550,22 +550,41 @@ type daemon = {
   ; kill: bool ref
 }
 
-let max_connections () =
-  let b = Mkernel.heap_size () in
-  let kb = b / 1024 in
-  let max = kb / 512 in
-  (* TODO(dinosaure): configure from [{snd,rcv}buf]. *)
-  (* 96 Kb = (so_rcvbuf) 64 Kb + (so_sndbuf) 32 Kb *)
-  max * 65 / 100
+let sb_max = 256 * 1024 (* NOTE(dinosaure): see [utcp/src/params.ml] *)
+let per_connection_overhead = 8 * 1024 (* NOTE(dinosaure): OCaml values, record control block, etc. *)
 
-let create ~name ?(max = Some (max_connections ())) eth ipv4 ipv6 =
+let per_connection ~mtu ~sndbuf ~rcvbuf =
+  let mss = Int.max 1 (mtu - 40) in
+  let roundup value = (value + mss - 1) / mss * mss in
+  let size v = Int.min sb_max (roundup v) in
+  size sndbuf + size rcvbuf + per_connection_overhead
+
+let sndbuf = 256 * 1024 and rcvbuf = 256 * 1024
+(* NOTE(dinosaure): these parameters are used when we create a new [utcp] state
+   but also when we calculate the maximum connections that we can handle
+   concurrently. These values were decided when we introduced offload support
+   (checksum and segmentation) to be able to have a good throughput. It seems
+   that these values are ok but we definitely should take a look again. TODO! *)
+
+let max_connections eth =
+  let mtu = Ethernet.mtu eth in
+  let heap = Mkernel.heap_size () in
+  let _65_percent_in_bytes = heap * 65 / 100 in
+  let max = _65_percent_in_bytes / per_connection ~mtu ~sndbuf ~rcvbuf in
+  Int.max 1 max
+
+(* NOTE(dinosaure): by default, we allow that [mnet]/[utcp] can use 65% of the
+   available memory for active connections. For instance, with 512MB, we can
+   handle something like 655 connections concurrently. It protects us against a
+   potential [Out_of_memory] because too many clients try to communicate with us. *)
+
+let create ~name eth ?(max= Some (max_connections eth)) ipv4 ipv6 =
   let mtu = Ethernet.mtu eth in
   let offloads = Ethernet.offloads eth in
   let max_frame = Ethernet.max_frame eth in
   let tso = Int.min 65535 (max_frame - 14) in
   let tso_v4 = if Mkernel.Net.Offload.(mem tx_tso4 offloads) then tso else 0 in
   let tso_v6 = 0 in
-  let sndbuf = 256 * 1024 and rcvbuf = 256 * 1024 in
   let tcp =
     Utcp.empty ~mtu ~tso_v4 ~tso_v6 ~sndbuf ~rcvbuf Notify.create name
   in
