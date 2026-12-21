@@ -116,6 +116,17 @@ val sendfn :
     Returns [Ok ()] on success or [Error _] if the datagram could not be sent.
 *)
 
+(** {1 Multicast} *)
+
+val join : state -> Ipaddr.t -> unit
+(** [join state group] accepts datagrams sent to the multicast [group] (like
+    [IP_ADD_MEMBERSHIP]). For IPv6, it only validates [group].
+
+    @raise Invalid_argument if [group] is not a multicast address. *)
+
+val leave : state -> Ipaddr.t -> unit
+(** [leave state group] undoes {!val:join} (IPv4 only). *)
+
 (**/**)
 
 val handler_ipv4 : state -> IPv4.packet * IPv4.payload -> unit

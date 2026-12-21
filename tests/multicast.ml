@@ -104,7 +104,10 @@ let test00 =
   check (IPv4.groups a.ipv4 = []);
   check
     (invalid_arg (fun () ->
-         IPv4.join a.ipv4 (Ipaddr.V4.of_string_exn "10.0.0.1")))
+         IPv4.join a.ipv4 (Ipaddr.V4.of_string_exn "10.0.0.1")));
+  check
+    (invalid_arg (fun () ->
+         Mnet.UDP.join a.udp (Ipaddr.of_string_exn "fe80::1")))
 
 let test01 =
   let description =
@@ -122,7 +125,7 @@ let test01 =
   input b (send mdns_v4 "dropped");
   check (!(b.delivered) = 0);
   (* joined *)
-  IPv4.join b.ipv4 mdns_v4;
+  Mnet.UDP.join b.udp (Ipaddr.V4 mdns_v4);
   input b (send mdns_v4 "hello");
   check (!(b.delivered) = 1);
   let buf = Bytes.create 16 in
@@ -134,7 +137,7 @@ let test01 =
   input b (send other_v4 "dropped");
   check (!(b.delivered) = 1);
   (* left *)
-  IPv4.leave b.ipv4 mdns_v4;
+  Mnet.UDP.leave b.udp (Ipaddr.V4 mdns_v4);
   input b (send mdns_v4 "dropped");
   check (!(b.delivered) = 1)
 

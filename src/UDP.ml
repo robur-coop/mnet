@@ -296,6 +296,18 @@ let recvfrom state ?src ~port ?(off = 0) ?len ?trigger buf =
       let out = Miou.Computation.await_exn waiter.waiter in
       (out.length, (out.peer, out.port))
 
+let join state = function
+  | Ipaddr.V4 group -> IPv4.join state.ipv4 group
+  | Ipaddr.V6 group ->
+      (* NOTE: IPv6 accepts every multicast destination (no MLD). *)
+      if not (Ipaddr.V6.is_multicast group) then
+        Fmt.invalid_arg "UDP.join: %a is not a multicast address" Ipaddr.V6.pp
+          group
+
+let leave state = function
+  | Ipaddr.V4 group -> IPv4.leave state.ipv4 group
+  | Ipaddr.V6 _ -> ()
+
 let sendto state ~dst ?src_port ~port:dst_port ?(off = 0) ?len payload =
   let len =
     match len with Some len -> len | None -> String.length payload - off
