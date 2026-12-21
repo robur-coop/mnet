@@ -308,7 +308,13 @@ let leave state = function
   | Ipaddr.V4 group -> IPv4.leave state.ipv4 group
   | Ipaddr.V6 _ -> ()
 
-let sendto state ~dst ?src_port ~port:dst_port ?(off = 0) ?len payload =
+let check_ttl fn = function
+  | Some ttl when ttl < 0 || ttl > 255 ->
+      Fmt.invalid_arg "UDP.%s: TTL must be in [0, 255]" fn
+  | _ -> ()
+
+let sendto state ~dst ?src_port ~port:dst_port ?ttl ?(off = 0) ?len payload =
+  check_ttl "sendto" ttl;
   let len =
     match len with Some len -> len | None -> String.length payload - off
   in
@@ -331,7 +337,7 @@ let sendto state ~dst ?src_port ~port:dst_port ?(off = 0) ?len payload =
         else payload
       in
       let writer = IPv4.Writer.of_strings state.ipv4 [ str; payload ] in
-      IPv4.write state.ipv4 ~src dst ~protocol:17 writer
+      IPv4.write state.ipv4 ?ttl ~src dst ~protocol:17 writer
   | Ipaddr.V6 dst ->
       let src = IPv6.src state.ipv6 ~dst in
       let srcv6 = Ipaddr.V6 src and dstv6 = Ipaddr.V6 dst in
@@ -342,9 +348,11 @@ let sendto state ~dst ?src_port ~port:dst_port ?(off = 0) ?len payload =
         Bstr.blit_from_string str ~src_off:0 bstr ~dst_off:0 ~len:hdr_len;
         Bstr.blit_from_string payload ~src_off:off bstr ~dst_off:hdr_len ~len
       in
-      IPv6.write_directly state.ipv6 ~src dst ~protocol:17 ~len:total_len fn
+      IPv6.write_directly state.ipv6 ?hop_limit:ttl ~src dst ~protocol:17
+        ~len:total_len fn
 
-let sendfn state ~dst ?src_port ~port:dst_port ~len fn =
+let sendfn state ~dst ?src_port ~port:dst_port ?ttl ~len fn =
+  check_ttl "sendfn" ttl;
   let src_port : int =
     match src_port with
     | Some src_port -> src_port
@@ -361,7 +369,7 @@ let sendfn state ~dst ?src_port ~port:dst_port ~len fn =
         Packet.sum bstr sum ~len
       in
       let writer = IPv4.Writer.into state.ipv4 ~len:(8 + len) fn in
-      IPv4.write state.ipv4 dst ~protocol:17 writer
+      IPv4.write state.ipv4 ?ttl dst ~protocol:17 writer
   | Ipaddr.V6 dst ->
       let src = IPv6.src state.ipv6 ~dst in
       let pkt = { Packet.src_port; dst_port; length= len } in
@@ -371,4 +379,5 @@ let sendfn state ~dst ?src_port ~port:dst_port ~len fn =
         fn (SBstr.make ~off:8 ~len bstr);
         Packet.sum bstr sum ~len
       in
-      IPv6.write_directly state.ipv6 ~src dst ~protocol:17 ~len:(8 + len) fn'
+      IPv6.write_directly state.ipv6 ?hop_limit:ttl ~src dst ~protocol:17
+        ~len:(8 + len) fn'

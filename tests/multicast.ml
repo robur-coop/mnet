@@ -1,7 +1,12 @@
 (* Multicast: IPv4 group membership.
 
    The stacks below run over a fake network device (see [device]) and frames
-   are handed to a stack by calling its [IPv4.input] directly. *)
+   are handed to a stack by calling its [IPv4.input] directly.
+
+   NOTE: the IPv4 and IPv6 write paths cannot be exercised here: they consult
+   [Mkernel.Net.Offload.mem], which is not implemented outside of Solo5. The
+   TTL / Hop Limit given to [UDP.sendto] is therefore only checked for its
+   range. *)
 
 module SBstr = Slice_bstr
 open Test
@@ -107,7 +112,12 @@ let test00 =
          IPv4.join a.ipv4 (Ipaddr.V4.of_string_exn "10.0.0.1")));
   check
     (invalid_arg (fun () ->
-         Mnet.UDP.join a.udp (Ipaddr.of_string_exn "fe80::1")))
+         Mnet.UDP.join a.udp (Ipaddr.of_string_exn "fe80::1")));
+  let dst = Ipaddr.V4 mdns_v4 in
+  check
+    (invalid_arg (fun () -> Mnet.UDP.sendto a.udp ~dst ~port:5353 ~ttl:256 "x"));
+  check
+    (invalid_arg (fun () -> Mnet.UDP.sendto a.udp ~dst ~port:5353 ~ttl:(-1) "x"))
 
 let test01 =
   let description =
