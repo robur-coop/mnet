@@ -1,12 +1,5 @@
-(* Multicast: IPv4 group membership.
-
-   The stacks below run over a fake network device (see [device]) and frames
-   are handed to a stack by calling its [IPv4.input] directly.
-
-   NOTE: the IPv4 and IPv6 write paths cannot be exercised here: they consult
-   [Mkernel.Net.Offload.mem], which is not implemented outside of Solo5. The
-   TTL / Hop Limit given to [UDP.sendto] is therefore only checked for its
-   range. *)
+(* NOTE: the write paths use [Mkernel.Net.Offload.mem], which only exists on
+   Solo5, so we only check the range of [~ttl]. *)
 
 module SBstr = Slice_bstr
 open Test
@@ -16,6 +9,7 @@ let mac_b = Macaddr.of_string_exn "02:00:00:00:00:0b"
 let cidr_a = Ipaddr.V4.Prefix.of_string_exn "10.0.0.10/24"
 let cidr_b = Ipaddr.V4.Prefix.of_string_exn "10.0.0.11/24"
 let mdns_v4 = Ipaddr.V4.of_string_exn "224.0.0.251"
+let mdns_v6 = Ipaddr.V6.of_string_exn "ff02::fb"
 let other_v4 = Ipaddr.V4.of_string_exn "224.0.0.252"
 let net : Mkernel.Net.t = Obj.magic 0
 
@@ -151,6 +145,27 @@ let test01 =
   input b (send mdns_v4 "dropped");
   check (!(b.delivered) = 1)
 
+let test02 =
+  let description =
+    {text|A Link-Local source is used for link-scope multicast|text}
+  in
+  Test.test ~title:"test02" ~description @@ fun () ->
+  let s = 1_000_000_000 in
+  let prefix = Ipaddr.V6.Prefix.of_string_exn "2001:db8::/64" in
+  let t, _ =
+    IPv6.NDPv6.make ~now:0 ~lmtu:1500 ~mac:mac_a (IPv6.NDPv6.Static prefix)
+  in
+  let t, _ = IPv6.NDPv6.tick t ~now:(2 * s) `Tick in
+  let link = Ipaddr.V6.Prefix.link in
+  let global = IPv6.NDPv6.src t (Ipaddr.V6.of_string_exn "2001:db8::1") in
+  check (Ipaddr.V6.Prefix.mem global prefix);
+  check (Ipaddr.V6.Prefix.mem (IPv6.NDPv6.src t mdns_v6) link);
+  check (Ipaddr.V6.Prefix.mem (IPv6.NDPv6.src t Ipaddr.V6.link_nodes) link);
+  check
+    (Ipaddr.V6.Prefix.mem
+       (IPv6.NDPv6.src t (Ipaddr.V6.of_string_exn "fe80::1"))
+       link)
+
 let () =
   let ({ Test.directory } as runner) =
     Test.runner (Filename.concat (Sys.getcwd ()) "_tests")
@@ -161,4 +176,4 @@ let () =
     Test.run runner test;
     Format.printf "ok\n%!"
   in
-  run "test00" test00; run "test01" test01
+  run "test00" test00; run "test01" test01; run "test02" test02
