@@ -111,6 +111,7 @@ val addresses : t -> Ipaddr.V6.Prefix.t list
 
 val write_directly :
      t
+  -> ?hop_limit:int
   -> ?src:Ipaddr.V6.t
   -> Ipaddr.V6.t
   -> protocol:int
@@ -128,6 +129,7 @@ val write_directly :
     already known, the packet is sent immediately. If not, it is queued until
     NDP resolves the next-hop's link-layer address.
 
+    - [?hop_limit] is the Hop Limit of the emitted packets (defaults to [64]).
     - [?src] overrides the source IPv6 address.
     - [dst] is the destination IPv6 address.
     - [~protocol] is the upper-layer protocol number (6 = TCP, 17 = UDP).
