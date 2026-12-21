@@ -22,6 +22,24 @@
  (libraries test mnet.ipv6 ipaddr macaddr))
 
 (test
+ (name multicast)
+ (modules multicast)
+ (libraries
+  test
+  mnet
+  mnet.ethernet
+  mnet.arpv4
+  mnet.ipv4
+  mnet.ipv6
+  mkernel
+  miou
+  utcp
+  bstr
+  slice.bstr
+  ipaddr
+  macaddr))
+
+(test
  (name ipv4)
  (modules ipv4)
  (libraries test mnet.ipv4 ipaddr macaddr))
