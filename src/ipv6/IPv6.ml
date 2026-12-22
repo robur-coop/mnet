@@ -74,12 +74,12 @@ let set_handler t handler =
   if Atomic.get t.cnt > 1 then
     Log.warn (fun m -> m ~tags:t.tags "IPv6 handler modified more than once")
 
-let with_hdr ~src ~dst ~protocol ~len fn =
+let with_hdr ~hop_limit ~src ~dst ~protocol ~len fn =
   let fn bstr =
     Bstr.set_int32_be bstr 0 0x60000000l;
     Bstr.set_uint16_be bstr 4 len;
     Bstr.set_uint8 bstr 6 protocol;
-    Bstr.set_uint8 bstr 7 64 (* HOP limit *);
+    Bstr.set_uint8 bstr 7 hop_limit;
     let src = Ipaddr.V6.to_octets src in
     Bstr.blit_from_string src ~src_off:0 bstr ~dst_off:8 ~len:16;
     let dst = Ipaddr.V6.to_octets dst in
@@ -88,7 +88,7 @@ let with_hdr ~src ~dst ~protocol ~len fn =
   in
   fn
 
-let into ~mtu ~tx_csum ~src ~dst ~protocol ~len user's_fn =
+let into ~mtu ~tx_csum ~hop_limit ~src ~dst ~protocol ~len user's_fn =
   if len > mtu - 40 then begin
     let bstr = Bstr.create len in
     let tmp = Bytes.create 4 in
@@ -112,7 +112,9 @@ let into ~mtu ~tx_csum ~src ~dst ~protocol ~len user's_fn =
           Bstr.set_int32_be dst 4 uid;
           Bstr.blit bstr ~src_off dst ~dst_off:8 ~len:chunk
         in
-        let fn = with_hdr ~src ~dst ~protocol:44 ~len:(chunk + 8) fn in
+        let fn =
+          with_hdr ~hop_limit ~src ~dst ~protocol:44 ~len:(chunk + 8) fn
+        in
         go ({ NDPv6.Packet.len= chunk + 48; fn } :: acc) (src_off + chunk)
     in
     go [] 0
@@ -125,14 +127,16 @@ let into ~mtu ~tx_csum ~src ~dst ~protocol ~len user's_fn =
         L4csum.set_partial ~protocol ~sum bstr
       end
     in
-    let fn = with_hdr ~src ~dst ~protocol ~len user's_fn in
+    let fn = with_hdr ~hop_limit ~src ~dst ~protocol ~len user's_fn in
     [ { NDPv6.Packet.len= len + 40; fn } ]
 
 let at_most_one = function [] | [ _ ] -> true | _ -> false
 let src t ~dst = NDPv6.src t.ndpv6 dst
 let addresses t = NDPv6.addresses t.ndpv6
 
-let write_directly t ?src dst ~protocol ~len user's_fn =
+let write_directly t ?(hop_limit = 64) ?src dst ~protocol ~len user's_fn =
+  if hop_limit < 0 || hop_limit > 255 then
+    invalid_arg "IPv6.write_directly: hop limit must be in [0, 255]";
   let offloads = Ethernet.offloads t.eth in
   let tx_csum = Mkernel.Net.Offload.(mem tx_csum offloads) in
   let src = NDPv6.src t.ndpv6 ?src dst in
@@ -140,7 +144,9 @@ let write_directly t ?src dst ~protocol ~len user's_fn =
   match mtu with
   | None ->
       let mtu = 1280 in
-      let pkts = into ~mtu ~tx_csum ~src ~dst ~protocol ~len user's_fn in
+      let pkts =
+        into ~mtu ~tx_csum ~hop_limit ~src ~dst ~protocol ~len user's_fn
+      in
       (* NOTE(dinosaure): we should never fragment a TCP packet. *)
       if protocol = 6 (* TCP *) && not (at_most_one pkts) then
         Log.warn (fun m -> m "Fragmentation of IPv6/TCP packets");
@@ -150,7 +156,9 @@ let write_directly t ?src dst ~protocol ~len user's_fn =
       t.ndpv6 <- ndpv6;
       Ok ()
   | Some mtu ->
-      let pkts = into ~mtu ~tx_csum ~src ~dst ~protocol ~len user's_fn in
+      let pkts =
+        into ~mtu ~tx_csum ~hop_limit ~src ~dst ~protocol ~len user's_fn
+      in
       let now = now () in
       let ndpv6, outs = NDPv6.send ndpv6 ~now ~dst next_hop pkts in
       List.iter (write t.eth) outs;

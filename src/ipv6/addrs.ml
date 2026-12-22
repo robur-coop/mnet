@@ -190,7 +190,8 @@ let make ~now ~iid ?addr capacity =
   (addrs, pkts)
 
 let select t dst =
-  let dst_is_ll = Ipaddr.V6.Prefix.(mem dst link) in
+  (* NOTE: [Ipaddr.V6.scope] is [Link] for [fe80::/10] and [ff02::/16]. *)
+  let dst_is_ll = Ipaddr.V6.scope dst = Ipaddr.Link in
   let fn prefix state (best, best_score) =
     match state with
     | Addr.Tentative _ -> (best, best_score)
