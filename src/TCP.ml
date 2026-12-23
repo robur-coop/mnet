@@ -38,6 +38,7 @@ let src = Logs.Src.create "mnet.tcp"
 
 module Log = (val Logs.src_log src : Logs.LOG)
 
+type limit = Unlimited | Fixed of int | Dynamic
 type w = (unit, [ `Eof | `Msg of string ]) result Notify.t
 
 type state = {
@@ -49,7 +50,7 @@ type state = {
   ; outs: (Ipaddr.t * Ipaddr.t * Utcp.Segment.t) Queue.t
   ; accept: (int, accept) Hashtbl.t
   ; listened: (int, unit) Hashtbl.t
-  ; max: int option
+  ; limit: limit
   ; mutex: Miou.Mutex.t
   ; condition: Miou.Condition.t
   ; kill: bool ref
@@ -68,6 +69,12 @@ and 'k kind =
   | Direct : direct kind
 
 let connections (t : state) = Utcp.num_connections t.tcp
+
+(* NOTE(dinosaure): on [read]/[write], we probably can save a bit of memory space,
+   so we call [Mem.relieve] (only on the [Dynamic] mode) to help us to accept more
+   incoming TCP/IP connections and segments. *)
+let relieve (t : state) =
+  match t.limit with Dynamic -> Mem.relieve () | Unlimited | Fixed _ -> ()
 
 let[@inline always] now () =
   let now = Mkernel.clock_monotonic () in
@@ -148,6 +155,7 @@ let write_without_interruption_ip state (src, dst, seg) =
       failwith "Impossible to write an IPv4 packet from an IPv6 host"
 
 let rec read (t : _ flow) =
+  relieve t.state;
   match Utcp.recv t.state.tcp (now ()) t.flow with
   | Ok (tcp, [], c, segs) -> begin
       t.state.tcp <- tcp;
@@ -259,6 +267,7 @@ let really_input (t : buffer flow) ?(off = 0) ?len buf =
   if len > 0 then really_input t off len buf
 
 let rec write t str off len =
+  relieve t.state;
   match Utcp.send t.state.tcp (now ()) t.flow ~off ~len str with
   | Error `Not_found -> raise Connection_refused
   | Error (`Bad_state (err, _state)) ->
@@ -343,28 +352,45 @@ let shutdown t mode =
 let peers { flow; _ } = Utcp.peers flow
 let tags { tags; _ } = tags
 
+let has_payload cs =
+  let data_offset = (Cstruct.get_uint8 cs 12 lsr 4) * 4 in
+  Cstruct.length cs > data_offset
+
 let admit state ~src cs =
-  match state.max with
-  | None -> true
-  | Some _ when Cstruct.length cs < 14 -> true (* not TCP *)
-  | Some max ->
-      let flags = Cstruct.get_uint8 cs 13 in
-      let is_initial_syn = flags land 0x02 <> 0 && flags land 0x10 = 0 in
-      if not is_initial_syn then true
-      else begin
-        let local_port = Cstruct.BE.get_uint16 cs 2 in
-        if not (Hashtbl.mem state.listened local_port) then true
-        else if Utcp.num_connections state.tcp >= max then begin
-          let remote_port = Cstruct.BE.get_uint16 cs 0 in
-          Log.warn (fun m ->
-              m
-                "SYN from %a:%d to *:%d silently ignored (max flows %d \
-                 reached)"
-                Ipaddr.pp src remote_port local_port max);
+  if Cstruct.length cs < 14 then true (* not TCP *)
+  else
+    let flags = Cstruct.get_uint8 cs 13 in
+    let is_initial_syn = flags land 0x02 <> 0 && flags land 0x10 = 0 in
+    let local_port = Cstruct.BE.get_uint16 cs 2 in
+    let connections () = connections state in
+    let ignored reason =
+      let remote_port = Cstruct.BE.get_uint16 cs 0 in
+      Log.warn (fun m ->
+          m "SYN from %a:%d to *:%d silently ignored (%s, %d active flow(s))"
+            Ipaddr.pp src remote_port local_port reason (connections ()));
+      false
+    in
+    match state.limit with
+    | Unlimited -> true
+    | Fixed max ->
+        (not is_initial_syn)
+        || (not (Hashtbl.mem state.listened local_port))
+        || connections () < max
+        || ignored "max flows reached"
+    | Dynamic when is_initial_syn ->
+        (not (Hashtbl.mem state.listened local_port))
+        || Mem.accept_conn ()
+        || ignored "not enough memory"
+    | Dynamic ->
+        (* NOTE(dinosaure): segments without payload must always be handled:
+           they acknowledge what we sent and allow us to release memory. *)
+        (not (has_payload cs))
+        || Mem.accept_data ~len:(Cstruct.length cs)
+        || begin
+          Log.debug (fun m ->
+              m "Segment from %a ignored (not enough memory)" Ipaddr.pp src);
           false
         end
-        else true
-      end
 
 let handler state ~reassembled src dst payload =
   Log.debug (fun m -> m "New TCP packet (%a -> %a)" Ipaddr.pp src Ipaddr.pp dst);
@@ -548,43 +574,28 @@ type daemon = {
   ; mutex: Miou.Mutex.t
   ; prm: unit Miou.t
   ; kill: bool ref
+  ; connections: unit -> int
 }
 
-let sb_max = 256 * 1024 (* NOTE(dinosaure): see [utcp/src/params.ml] *)
-let per_connection_overhead = 8 * 1024 (* NOTE(dinosaure): OCaml values, record control block, etc. *)
+let limit_of_max = function
+  | Some None -> Unlimited
+  | Some (Some max) -> Fixed max
+  | None when Mem.heap = 0 -> Unlimited
+  | None -> Dynamic
 
-let per_connection ~mtu ~sndbuf ~rcvbuf =
-  let mss = Int.max 1 (mtu - 40) in
-  let roundup value = (value + mss - 1) / mss * mss in
-  let size v = Int.min sb_max (roundup v) in
-  size sndbuf + size rcvbuf + per_connection_overhead
-
-let sndbuf = 256 * 1024 and rcvbuf = 256 * 1024
-(* NOTE(dinosaure): these parameters are used when we create a new [utcp] state
-   but also when we calculate the maximum connections that we can handle
-   concurrently. These values were decided when we introduced offload support
-   (checksum and segmentation) to be able to have a good throughput. It seems
-   that these values are ok but we definitely should take a look again. TODO! *)
-
-let max_connections eth =
-  let mtu = Ethernet.mtu eth in
-  let heap = Mkernel.heap_size () in
-  let _65_percent_in_bytes = heap * 65 / 100 in
-  let max = _65_percent_in_bytes / per_connection ~mtu ~sndbuf ~rcvbuf in
-  Int.max 1 max
-
-(* NOTE(dinosaure): by default, we allow that [mnet]/[utcp] can use 65% of the
-   available memory for active connections. For instance, with 512MB, we can
-   handle something like 655 connections concurrently. It protects us against a
-   potential [Out_of_memory] because too many clients try to communicate with us. *)
-
-let create ~name eth ?(max= Some (max_connections eth)) ipv4 ipv6 =
+let create ~name eth ?max ipv4 ipv6 =
   let mtu = Ethernet.mtu eth in
   let offloads = Ethernet.offloads eth in
   let max_frame = Ethernet.max_frame eth in
   let tso = Int.min 65535 (max_frame - 14) in
   let tso_v4 = if Mkernel.Net.Offload.(mem tx_tso4 offloads) then tso else 0 in
   let tso_v6 = 0 in
+  let sndbuf = 256 * 1024
+  and rcvbuf = 256 * 1024 in
+  (* NOTE(dinosaure): [sndbuf]/[rcvbuf] values were decided when we introduced
+     offload support (checksum and segmentation) to be able to have a good
+     throughput. It seems that these values are ok but we definitely should
+     take a look again. TODO! *)
   let tcp =
     Utcp.empty ~mtu ~tso_v4 ~tso_v6 ~sndbuf ~rcvbuf Notify.create name
   in
@@ -603,16 +614,20 @@ let create ~name eth ?(max= Some (max_connections eth)) ipv4 ipv6 =
     ; condition
     ; accept
     ; listened= Hashtbl.create 0x7ff
-    ; max
+    ; limit= limit_of_max max
     ; outs= Queue.create ()
     ; kill
     }
   in
   let prm = Miou.async (fun () -> daemon state 0) in
-  let daemon = { condition; mutex; prm; kill } in
+  let connections () = connections state in
+  Mem.register connections;
+  let daemon = { condition; mutex; prm; kill; connections } in
   (daemon, state)
 
 let kill (daemon : daemon) =
+  let finally () = Mem.unregister daemon.connections in
+  Fun.protect ~finally @@ fun () ->
   begin
     Miou.Mutex.protect daemon.mutex @@ fun () ->
     daemon.kill := true;
