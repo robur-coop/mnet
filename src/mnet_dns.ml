@@ -397,9 +397,14 @@ module Transport = struct
      ([0x10000]) and start with 1024 bytes ([0x400]). The user can NOT remove the
      limit but it can enlarge the internal buffer. By default, we avoid a
      possible memory leak because DNS packets over TCP should never be bigger
-     than 65536 bytes (due to overlap, we double this limit)! *)
+     than 65536 bytes (due to overlap, we double this limit)!
 
-  let stack ?buffer:(limit, length = (0x20000, 0x800)) udp happy_eyeballs =
+     NOTE(dinosaure): since [mnet.0.0.10], [rcvbuf = 256 Kio] so it exists
+     a case where [Ring] can raises an exception because the ring buffer is
+     too small according to the utcp's [rcvbuf]. We enlarge it to avoid such
+     bad situation and ensure that [Ring.push] will never raises. *)
+
+  let stack ?buffer:(limit, length = (0x80000, 0x800)) udp happy_eyeballs =
     { limit; length; udp; happy_eyeballs }
 
   let create ?(nameservers = (`Tcp, [ uncensoreddns_org ])) ~timeout
