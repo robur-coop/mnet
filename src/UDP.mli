@@ -76,6 +76,7 @@ val sendto :
   -> dst:Ipaddr.t
   -> ?src_port:int
   -> port:int
+  -> ?ttl:int
   -> ?off:int
   -> ?len:int
   -> string
@@ -86,6 +87,7 @@ val sendto :
     - [dst] is the destination IP address (IPv4 or IPv6).
     - [port] is the destination port.
     - [src_port] is the local source port (random if omitted).
+    - [ttl] is the IPv4 TTL or the IPv6 Hop Limit (defaults to the IP layer's).
     - [off] is the starting offset in [payload] (defaults to [0]).
     - [len] is the number of bytes to send (defaults to
       [String.length payload - off]).
@@ -93,13 +95,15 @@ val sendto :
     Returns [Ok ()] on success or [Error _] if the datagram could not be sent.
 
     @raise Invalid_argument
-      if [off] and [len] do not designate a valid range of [payload]. *)
+      if [off] and [len] do not designate a valid range of [payload], or if
+      [ttl] is not in [[0, 255]]. *)
 
 val sendfn :
      state
   -> dst:Ipaddr.t
   -> ?src_port:int
   -> port:int
+  -> ?ttl:int
   -> len:int
   -> (Slice_bstr.t -> unit)
   -> (unit, [> error ]) result
@@ -111,10 +115,22 @@ val sendfn :
     - [dst] is the destination IP address (IPv4 or IPv6).
     - [port] is the destination port.
     - [src_port] is the local source port (random if omitted).
+    - [ttl] is the IPv4 TTL or the IPv6 Hop Limit.
     - [len] is the exact payload size in bytes.
 
     Returns [Ok ()] on success or [Error _] if the datagram could not be sent.
 *)
+
+(** {1 Multicast} *)
+
+val join : state -> Ipaddr.t -> unit
+(** [join state group] accepts datagrams sent to the multicast [group] (like
+    [IP_ADD_MEMBERSHIP]). For IPv6, it only validates [group].
+
+    @raise Invalid_argument if [group] is not a multicast address. *)
+
+val leave : state -> Ipaddr.t -> unit
+(** [leave state group] undoes {!val:join} (IPv4 only). *)
 
 (**/**)
 

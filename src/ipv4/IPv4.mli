@@ -146,6 +146,22 @@ val unconfigure : t -> unit
 (** [unconfigure t] removes the current address, putting the layer back into the
     {i unconfigured} state (see {!val:create}). *)
 
+(** {2 Multicast group membership.}
+
+    {b NOTE}: no IGMP report is sent, which is enough for link-local groups
+    ([224.0.0.0/24]). *)
+
+val join : t -> Ipaddr.V4.t -> unit
+(** [join t group] accepts incoming packets addressed to the multicast [group].
+
+    @raise Invalid_argument if [group] is not a multicast address. *)
+
+val leave : t -> Ipaddr.V4.t -> unit
+(** [leave t group] stops accepting packets addressed to [group]. *)
+
+val groups : t -> Ipaddr.V4.t list
+(** [groups t] returns the multicast groups currently joined. *)
+
 val src : t -> dst:Ipaddr.V4.t -> Ipaddr.V4.t
 (** It is {i morally} possible for a unikernel to have several IPv4 addresses,
     each of which can communicate with certain destinations (depending on the

@@ -158,6 +158,7 @@ type t = {
   ; cache: Frags.t
   ; mutable handler: packet * payload -> unit
   ; cnt: int Atomic.t
+  ; mutable groups: Ipaddr.V4.Set.t
 }
 
 let tags { eth; cidr; _ } tags =
@@ -275,7 +276,8 @@ end
 let create ?to_expire eth arp ?gateway ?(handler = ignore) ?cidr () =
   let cache = Frags.create ?to_expire () in
   let cnt = Atomic.make 0 in
-  let t = { eth; arp; cidr; gateway; cache; handler; cnt } in
+  let groups = Ipaddr.V4.Set.empty in
+  let t = { eth; arp; cidr; gateway; cache; handler; cnt; groups } in
   let ( let* ) = Result.bind in
   let* () = guard `MTU_too_small @@ fun () -> Ethernet.mtu eth > ip4_hlen in
   Ok t
@@ -287,6 +289,15 @@ let reconfigure t ?gateway cidr =
 let unconfigure t =
   t.cidr <- None;
   t.gateway <- None
+
+let join t group =
+  if not (Ipaddr.V4.is_multicast group) then
+    Fmt.invalid_arg "IPv4.join: %a is not a multicast address" Ipaddr.V4.pp
+      group;
+  t.groups <- Ipaddr.V4.Set.add group t.groups
+
+let leave t group = t.groups <- Ipaddr.V4.Set.remove group t.groups
+let groups t = Ipaddr.V4.Set.elements t.groups
 
 let src t ~dst:_ =
   match t.cidr with
@@ -445,6 +456,9 @@ let input t pkt =
   | Ok (ipv4, payload) ->
       let dst = ipv4.Packet.dst in
       let for_us =
+        (* NOTE: a group can be joined before we get an address (DHCP). *)
+        (Ipaddr.V4.is_multicast dst && Ipaddr.V4.Set.mem dst t.groups)
+        ||
         match t.cidr with
         | None -> Ipaddr.V4.(compare dst broadcast) == 0
         | Some cidr ->
